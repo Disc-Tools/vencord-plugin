@@ -1,6 +1,15 @@
-# Server patch needed before the Vencord plugin works
+# Server patch for the Vencord plugin
 
-**Status: NOT deployed. Awaiting Kebab's approval** (prod-first, then push to GitHub).
+**Status: DEPLOYED 2026-12-13** (prod-first, then pushed). disc-tools.de commit `b108b764631242f0a1e047d3a8eaf5c4b5ce1c79`. Deployed to both `/var/www/disc-tools.de/api` and the Disc-Tools API Pterodactyl volume; API restarted via Pterodactyl. No nginx change was needed (generic `/api/` location proxies to the API with headers intact). Backup: `/root/backups/vencord-plugin-20261213-070034/` on the VPS.
+
+Verified live 2026-12-13: no key / bad key / malformed key -> `401 {reason:"invalid_api_key"}` on both endpoints; synthetic Premium test key -> user lookup `200` (isPremium, remaining -1, guild role Founder) and username-history `200`; synthetic free key -> lookup `200` (remaining 2), history `403 premium_required`; invalid ID `400`; IP-allowlist mismatch `401`. Test keys/accounts were deleted afterwards. Site, `/api/auth/me` and `/api/announcements` stayed `200`.
+
+Deviations from the original plan below, made after re-checking prod:
+- vpnCheck skips **all** `/plugin/` paths after the IP-ban check, not only Bearer requests (a fake Bearer already bypassed it; keyless requests now get a clean 401 instead of a VPN 403, and the route still requires a valid key).
+- The developer no-Premium (beta/exempt) role **is** replicated: exempt counts as Premium, mirroring `runDeveloperTool`. Key creation itself stays Premium-only (`requireDeveloperPremium` has no exempt path), so exempt only matters if Premium lapses after a key was created.
+- Banned owners get `403 DEVELOPER_BANNED` and active developer restriction blocks get `429`, mirroring `runDeveloperTool`.
+- `_guildMember` includes the team `role`, same shape as the website user lookup; responses send `Cache-Control: no-store`.
+- One test request from the VPS egress IP got a Cloudflare "Just a moment" challenge (403 HTML) before succeeding on retry; if plugin users hit that, a Cloudflare WAF skip rule for `/api/plugin/*` may be worth adding.
 
 ## Why
 
@@ -102,8 +111,7 @@ if it is, add `plugin`).
 
 ## Not done / open questions
 
-- Not deployed, not pushed — awaiting approval.
+- Deployed and pushed 2026-12-13 (see status at the top).
 - Developer-portal usage stats won't count plugin calls (see above).
-- The exempt-role (no-Premium developer) path from `runDeveloperTool`
-  is not replicated; exempt users would hit the free limit / Premium
-  gate in the plugin. Add if needed.
+- The exempt-role path is replicated (exempt = Premium). Key creation
+  remains Premium-only, with no exempt path in the developer portal.
