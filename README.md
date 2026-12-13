@@ -13,6 +13,9 @@ that you're using it.
 
 By Kebab — https://disc-tools.de
 
+Download + install instructions for Windows, macOS and Linux:
+https://disc-tools.de/download/vencord-plugin/
+
 ## Requirements
 
 - Discord **desktop app** (or Vesktop) with Vencord built from source.
