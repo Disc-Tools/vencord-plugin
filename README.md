@@ -16,6 +16,17 @@ By Kebab — https://disc-tools.de
 Download + install instructions for Windows, macOS and Linux:
 https://disc-tools.de/download/vencord-plugin/
 
+## Screenshots
+
+![Username History in Discord](images/username-history.png)
+
+<p>
+  <img src="images/account-checker.png" alt="Account Checker with compromised-account and safety warnings in Discord" width="49%">
+  <img src="images/user-lookup.png" alt="User Lookup in Discord" width="49%">
+</p>
+
+Names and IDs are blurred in these screenshots for privacy.
+
 ## Requirements
 
 - Discord **desktop app** (or Vesktop) with Vencord built from source.
