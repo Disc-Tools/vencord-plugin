@@ -1,6 +1,6 @@
 # Server patch for the Vencord plugin
 
-**Status: DEPLOYED 2026-12-13** (prod-first, then pushed). disc-tools.de commit `b108b764631242f0a1e047d3a8eaf5c4b5ce1c79`. Deployed to both `/var/www/disc-tools.de/api` and the Disc-Tools API Pterodactyl volume; API restarted via Pterodactyl. No nginx change was needed (generic `/api/` location proxies to the API with headers intact). Backup: `/root/backups/vencord-plugin-20261213-070034/` on the VPS.
+**Status: DEPLOYED 2026-12-13** (prod-first, then pushed). disc-tools.de commit `b108b764631242f0a1e047d3a8eaf5c4b5ce1c79`. Deployed to both `/var/www/disc-tools.de/api` and the Disc-Tools API Pterodactyl volume; API restarted via Pterodactyl. No nginx change was needed (generic `/api/` location proxies to the API with headers intact).
 
 Verified live 2026-12-13: no key / bad key / malformed key -> `401 {reason:"invalid_api_key"}` on both endpoints; synthetic Premium test key -> user lookup `200` (isPremium, remaining -1, guild role Founder) and username-history `200`; synthetic free key -> lookup `200` (remaining 2), history `403 premium_required`; invalid ID `400`; IP-allowlist mismatch `401`. Test keys/accounts were deleted afterwards. Site, `/api/auth/me` and `/api/announcements` stayed `200`.
 
@@ -48,9 +48,10 @@ Endpoints:
 Auth: `Authorization: Bearer dt_…`, SHA-256 hash lookup in
 `developer_api_tokens`, expiry + IP allowlist + `blocked_users` enforced
 the same way as `runDeveloperTool` in `routes/auth.js`.
-`last_used_at` is updated. (Usage is not written to
-`developer_api_requests`; add that later if portal stats should include
-plugin calls.)
+`last_used_at` is updated, and authenticated calls are logged to
+`developer_api_requests` (with endpoint + final status) so they count
+in the developer portal usage stats — added 2026-12-13, disc-tools.de
+commit `0c6b4c1`.
 
 Note: because creating a developer API key already requires Premium
 (or the exempt role), in practice plugin users will be Premium. The
@@ -93,15 +94,15 @@ instead of the default 120/min:
 Restart the Disc-Tools API in Pterodactyl, then:
 
 ```sh
-curl -i https://disc-tools.de/api/plugin/user/1366501281337839777
+curl -i https://disc-tools.de/api/plugin/user/USER_ID
 # expect 401 invalid_api_key
 
 curl -i -H "Authorization: Bearer dt_YOUR_KEY" \
-  https://disc-tools.de/api/plugin/user/1366501281337839777
+  https://disc-tools.de/api/plugin/user/USER_ID
 # expect 200 { user: {...}, safety: {...}, isPremium: true, remaining: -1 }
 
 curl -i -H "Authorization: Bearer dt_YOUR_KEY" \
-  https://disc-tools.de/api/plugin/username-history/1366501281337839777
+  https://disc-tools.de/api/plugin/username-history/USER_ID
 # expect 200 { history: [...], optedOut: false, safety: {...} }
 ```
 
@@ -112,6 +113,6 @@ if it is, add `plugin`).
 ## Not done / open questions
 
 - Deployed and pushed 2026-12-13 (see status at the top).
-- Developer-portal usage stats won't count plugin calls (see above).
+- Developer-portal usage stats count plugin calls since 2026-12-13 (`0c6b4c1`); earlier calls were not recorded.
 - The exempt-role path is replicated (exempt = Premium). Key creation
   remains Premium-only, with no exempt path in the developer portal.

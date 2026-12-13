@@ -122,6 +122,7 @@ async function resolveApiKey(req) {
 
 async function pluginAuth(req, res, next) {
     res.set('Cache-Control', 'no-store');
+    const started = performance.now();
     try {
         const user = await resolveApiKey(req);
         if (!user) {
@@ -137,6 +138,32 @@ async function pluginAuth(req, res, next) {
                 code: 'DEVELOPER_BANNED'
             });
         }
+        // Count authenticated plugin calls in the developer portal
+        // usage/request logs, same table as the /api/v1 tools
+        // (runDeveloperTool in routes/auth.js). Mirrors v1: invalid
+        // keys and banned owners are not logged; everything after
+        // auth is, including 400/403/429/5xx, with the final status.
+        // Fire-and-forget so logging can never break the response.
+        res.once('finish', () => {
+            const endpoint = req.path.startsWith('/plugin/username-history/')
+                ? 'GET /api/plugin/username-history/:id'
+                : 'GET /api/plugin/user/:id';
+            db.query(`
+                INSERT INTO developer_api_requests (id, user_id, token_id, token_name, status, duration_ms, endpoint)
+                SELECT $1, user_id, id, name, $2, $3, $4
+                FROM developer_api_tokens
+                WHERE id = $5 AND user_id = $6
+            `, [
+                crypto.randomUUID(),
+                res.statusCode,
+                Math.round(performance.now() - started),
+                endpoint,
+                user.tokenId,
+                user.id
+            ]).catch(err => {
+                console.warn('[PLUGIN API] Could not record request:', err.code || 'database error');
+            });
+        });
         const retryAfter = await developerRestrictions.activeBlock(user.id, user.tokenId);
         if (retryAfter) {
             res.setHeader('Retry-After', String(retryAfter));

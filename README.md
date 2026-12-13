@@ -1,4 +1,4 @@
-# Disc-Tools Vencord Plugin (MVP)
+# Disc-Tools Vencord Plugin
 
 Right-click any user in Discord, or open their profile and click the **⋯** menu → **Disc-Tools** →
 
@@ -21,11 +21,9 @@ https://disc-tools.de/download/vencord-plugin/
 - Discord **desktop app** (or Vesktop) with Vencord built from source.
   Custom plugins can't be installed into the normal Vencord installer
   build, and the web version can't make the API requests.
-- A Disc-Tools **API key** — create one at
-  https://developers.disc-tools.de (Premium required; the key is shown
-  once, so copy it immediately).
-- The Disc-Tools server must have the plugin API enabled
-  (see `server-patch/SERVER-PATCH.md` — server-side, done by Kebab).
+- Disc-Tools **Premium** and an **API key** — create one at
+  https://developers.disc-tools.de (the key is shown once, so copy it
+  immediately; leave the IP allowlist empty unless you have a static IP).
 
 ## Install
 
@@ -37,22 +35,35 @@ https://disc-tools.de/download/vencord-plugin/
    pnpm install --frozen-lockfile
    ```
 
-2. Copy the `discTools` folder from this repo/zip into
-   `Vencord/src/userplugins/` so you have:
+2. Clone this plugin and copy the `discTools` folder into
+   `Vencord/src/userplugins/`:
+
+   ```sh
+   git clone https://github.com/Disc-Tools/vencord-plugin
+   cp -r vencord-plugin/discTools Vencord/src/userplugins/
+   ```
+
+   (On Windows, copy the folder in Explorer instead.) You should end up with:
 
    ```
    Vencord/src/userplugins/discTools/index.tsx
    Vencord/src/userplugins/discTools/native.ts
    ```
 
+   Prefer a zip? The same files are on the
+   [download page](https://disc-tools.de/download/vencord-plugin/).
+
 3. Build and inject:
 
    ```sh
+   cd Vencord
    pnpm build
    pnpm inject
    ```
 
    Pick your Discord install in the installer, then fully restart Discord.
+   On **Vesktop** there's no inject step: set Developer Settings →
+   Vencord Location to the `dist` folder instead.
 
 4. In Discord: **Settings → Vencord → Plugins**, search **DiscTools**,
    enable it, open its settings (gear icon) and paste your API key
@@ -69,7 +80,7 @@ updates** in the plugin settings). It can't update itself — Vencord
 userplugins are compiled in and can't be hot-swapped — so updating is
 one rebuild:
 
-1. Download the new zip (or `git pull` if you cloned this repo).
+1. `git pull` in your `vencord-plugin` clone (or download the new zip).
 2. Replace the `discTools` folder in `Vencord/src/userplugins/` with
    the new one.
 3. `pnpm build` in the Vencord folder, then restart Discord.
@@ -85,17 +96,27 @@ one rebuild:
 - **"Premium required" / "Free limit reached"** — username history is
   Premium-only; lookups are 3 free total, then Premium (€4.99/month or
   €4.99 single month, PayPal or card) at https://dash.disc-tools.de/premium
-- **"Not found" for every user** — the server plugin API isn't enabled
-  yet.
 - **Rate limited** — wait a minute; the API allows ~10 lookups/minute.
 - Your API key is stored in your local Vencord settings on your PC and
   is only sent to disc-tools.de. Don't share it — anyone with the key
   can use your Premium lookups.
+
+## Support
+
+- Email: support@disc-tools.de
+- Discord: https://discord.gg/rtRs8rhj5u
 
 ## Files
 
 - `discTools/index.tsx` — context menu, modal UI, account-checker scoring
 - `discTools/native.ts` — Electron main-process request helper
   (bypasses Discord CSP + API CORS; desktop only)
-- `server-patch/` — the server-side API addition this plugin needs,
-  with deployment notes
+- `server-patch/` — the server-side API this plugin talks to, with
+  deployment notes (already live on disc-tools.de)
+
+## License
+
+GPL-3.0 — see [LICENSE](LICENSE). Copyright (C) 2026 Kebab / Disc-Tools.
+
+Not affiliated with Discord Inc. or the Vencord project. Client mods
+are against Discord's Terms of Service — use at your own risk.
