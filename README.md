@@ -1,6 +1,6 @@
 # Disc-Tools Vencord Plugin (MVP)
 
-Right-click any user in Discord → **Disc-Tools** →
+Right-click any user in Discord, or open their profile and click the **⋯** menu → **Disc-Tools** →
 
 - **Username History** — recorded username changes (Premium)
 - **Account Checker** — 0–100 score + factors, same scoring as the website
@@ -59,10 +59,21 @@ https://disc-tools.de/download/vencord-plugin/
    (`dt_…`) into **API Key**. Leave **Base URL** as
    `https://disc-tools.de` unless told otherwise.
 
-5. Right-click any user → **Disc-Tools** → pick a tool.
+5. Right-click any user, or open their profile and click the **⋯** menu → **Disc-Tools** → pick a tool.
 
-Updating later: `git pull` in the Vencord folder, replace the
-`discTools` folder with the new version, `pnpm build`, restart Discord.
+## Updating
+
+The plugin checks for updates at most once a day and shows one
+notification when a new version is available (toggle: **Check for
+updates** in the plugin settings). It can't update itself — Vencord
+userplugins are compiled in and can't be hot-swapped — so updating is
+one rebuild:
+
+1. Download the new zip (or `git pull` if you cloned this repo).
+2. Replace the `discTools` folder in `Vencord/src/userplugins/` with
+   the new one.
+3. `pnpm build` in the Vencord folder, then restart Discord.
+   No re-inject needed, and your settings/API key survive.
 
 ## Notes / troubleshooting
 

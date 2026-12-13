@@ -29,9 +29,10 @@ export async function discToolsRequest(
         const res = await fetch(url, {
             method: "GET",
             headers: {
-                "Authorization": `Bearer ${apiKey}`,
+                // No key for the public version check endpoint.
+                ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
                 "Accept": "application/json",
-                "User-Agent": "Disc-Tools-Vencord-Plugin/0.1.0"
+                "User-Agent": "Disc-Tools-Vencord-Plugin/1.1.0"
             },
             signal: AbortSignal.timeout(15000)
         });

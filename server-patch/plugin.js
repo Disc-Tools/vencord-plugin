@@ -187,6 +187,19 @@ async function getSafety(targetUserId) {
     };
 }
 
+// GET /api/plugin/version — public, no API key. The plugin checks this
+// at most once a day and shows one notification when a newer version
+// exists; it never downloads or runs remote code (updating = rebuild).
+// Covered by the existing 'plugin' rate-limit tier (10/min/IP).
+router.get('/plugin/version', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.json({
+        version: '1.1.0',
+        downloadUrl: 'https://disc-tools.de/download/vencord-plugin/',
+        notes: 'Disc-Tools in the profile three-dots menu + update notifications.'
+    });
+});
+
 // GET /api/plugin/user/:id — user lookup + account-checker inputs +
 // safety/compromised, in one call so the plugin doesn't burn multiple
 // free lookups. Same free limit as the website (3 total, shared).

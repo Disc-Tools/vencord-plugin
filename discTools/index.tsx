@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Disc-Tools userplugin by Kebab (disc-tools.de).
- * Right-click a user -> Disc-Tools -> Username History / Account Checker / User Lookup.
+ * Right-click a user, or open a user's profile and click the ⋯ menu,
+ * -> Disc-Tools -> Username History / Account Checker / User Lookup.
  * Data comes from the Disc-Tools API; the request runs in Electron's main
  * process (native.ts) with the API key from the plugin settings.
  */
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import * as DataStore from "@api/DataStore";
+import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
@@ -17,6 +20,11 @@ import type { RenderModalProps, User } from "@vencord/discord-types";
 import { Menu, Modal, openModal, useEffect, useState } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.DiscTools as PluginNative<typeof import("./native")>;
+
+// Bump on every release; the server reports the latest version at
+// GET /api/plugin/version and the plugin notifies once per new version
+// (it never downloads or runs remote code — updating is a rebuild).
+const PLUGIN_VERSION = "1.1.0";
 
 const settings = definePluginSettings({
     apiKey: {
@@ -28,6 +36,11 @@ const settings = definePluginSettings({
         type: OptionType.STRING,
         description: "Disc-Tools base URL. Only change this if you know what you're doing.",
         default: "https://disc-tools.de"
+    },
+    checkForUpdates: {
+        type: OptionType.BOOLEAN,
+        description: "Check for plugin updates (at most once a day) and show one notification when a new version is available.",
+        default: true
     }
 });
 
@@ -448,12 +461,17 @@ function openDiscToolsModal(view: View, target: User) {
 }
 
 interface UserContextProps {
-    user: User;
+    user?: User;
     guildId?: string;
 }
 
+// Registered for the right-click user menu ("user-context") and both
+// profile menus ("user-profile-overflow-menu" is the ⋯ menu on a user
+// profile/popout, "user-profile-actions" is the profile actions menu),
+// so Disc-Tools is reachable everywhere a user menu exists. Each navId
+// is a distinct menu, so the submenu is never added twice to one menu.
 const UserContextMenuPatch: NavContextMenuPatchCallback = (children, { user }: UserContextProps) => {
-    if (!user) return;
+    if (!user?.id) return;
 
     children.push(
         <Menu.MenuGroup>
@@ -478,13 +496,64 @@ const UserContextMenuPatch: NavContextMenuPatchCallback = (children, { user }: U
     );
 };
 
+interface UpdateCheckState {
+    lastCheck: number;
+    lastNotifiedVersion: string;
+}
+
+function isNewerVersion(latest: string, current: string): boolean {
+    const a = latest.split(".").map(Number);
+    const b = current.split(".").map(Number);
+    for (let i = 0; i < 3; i++) {
+        if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    }
+    return false;
+}
+
+// At most once per ~24h, fail silently, notify once per version.
+// Only ever reads { version, downloadUrl } JSON — no remote code.
+async function checkForUpdate() {
+    try {
+        if (IS_WEB || !settings.store.checkForUpdates) return;
+        const state = await DataStore.get<UpdateCheckState>("DiscTools-update-check")
+            ?? { lastCheck: 0, lastNotifiedVersion: "" };
+        if (Date.now() - state.lastCheck < 24 * 60 * 60 * 1000) return;
+        state.lastCheck = Date.now();
+        await DataStore.set("DiscTools-update-check", state);
+
+        const baseUrl = settings.store.baseUrl.trim() || "https://disc-tools.de";
+        const { status, data } = await Native.discToolsRequest(baseUrl, "api/plugin/version", "");
+        const latest = typeof data?.version === "string" ? data.version : "";
+        if (status !== 200 || !/^\d+\.\d+\.\d+$/.test(latest)) return;
+        if (!isNewerVersion(latest, PLUGIN_VERSION) || state.lastNotifiedVersion === latest) return;
+
+        state.lastNotifiedVersion = latest;
+        await DataStore.set("DiscTools-update-check", state);
+        const downloadUrl = typeof data.downloadUrl === "string" && data.downloadUrl.startsWith("https://disc-tools.de/")
+            ? data.downloadUrl
+            : "https://disc-tools.de/download/vencord-plugin/";
+        showNotification({
+            title: "Disc-Tools",
+            body: `Disc-Tools plugin v${latest} available — update at disc-tools.de/download/vencord-plugin`,
+            onClick: () => VencordNative.native.openExternal(downloadUrl)
+        });
+    } catch {
+        // Update checks must never break the plugin.
+    }
+}
+
 export default definePlugin({
     name: "DiscTools",
     authors: [{ name: "Kebab", id: 1366501281337839777n }],
-    description: "Disc-Tools inside Discord: right-click a user for username history, account checker score, user lookup and safety warnings. Needs a Disc-Tools API key (developers.disc-tools.de).",
+    description: "Disc-Tools inside Discord: right-click a user, or use the ⋯ menu on their profile, for username history, account checker score, user lookup and safety warnings. Needs a Disc-Tools API key (developers.disc-tools.de).",
     tags: ["Utility", "Friends"],
     settings,
+    start() {
+        void checkForUpdate();
+    },
     contextMenus: {
-        "user-context": UserContextMenuPatch
+        "user-context": UserContextMenuPatch,
+        "user-profile-overflow-menu": UserContextMenuPatch,
+        "user-profile-actions": UserContextMenuPatch
     }
 });
