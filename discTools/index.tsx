@@ -24,7 +24,7 @@ const Native = VencordNative.pluginHelpers.DiscTools as PluginNative<typeof impo
 // Bump on every release; the server reports the latest version at
 // GET /api/plugin/version and the plugin notifies once per new version
 // (it never downloads or runs remote code — updating is a rebuild).
-const PLUGIN_VERSION = "1.1.0";
+const PLUGIN_VERSION = "1.2.0";
 
 const settings = definePluginSettings({
     apiKey: {
@@ -496,6 +496,30 @@ const UserContextMenuPatch: NavContextMenuPatchCallback = (children, { user }: U
     );
 };
 
+interface GuildContextProps {
+    guild?: { id?: string; name?: string; };
+}
+
+// Right-click a server -> Disc-Tools -> Server Lookup (opens disc-tools.de
+// with the server prefilled). No API key needed for the menu itself.
+const GuildContextMenuPatch: NavContextMenuPatchCallback = (children, { guild }: GuildContextProps) => {
+    if (!guild?.id) return;
+
+    children.push(
+        <Menu.MenuGroup>
+            <Menu.MenuItem id="vc-disc-tools-guild" label="Disc-Tools">
+                <Menu.MenuItem
+                    id="vc-disc-tools-server-lookup"
+                    label="Server Lookup"
+                    action={() => VencordNative.native.openExternal(
+                        `https://disc-tools.de/tools/server-lookup/?serverid=${guild.id}`
+                    )}
+                />
+            </Menu.MenuItem>
+        </Menu.MenuGroup>
+    );
+};
+
 interface UpdateCheckState {
     lastCheck: number;
     lastNotifiedVersion: string;
@@ -554,6 +578,7 @@ export default definePlugin({
     contextMenus: {
         "user-context": UserContextMenuPatch,
         "user-profile-overflow-menu": UserContextMenuPatch,
-        "user-profile-actions": UserContextMenuPatch
+        "user-profile-actions": UserContextMenuPatch,
+        "guild-context": GuildContextMenuPatch
     }
 });
