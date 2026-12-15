@@ -627,9 +627,9 @@ function UpdateChecker() {
         <div style={{ marginTop: 12 }}>
             <Paragraph>{status}</Paragraph>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button onClick={() => void check()}>Check for updates</button>
+                <button style={{ background: "#5865F2", color: "#fff", border: "none", borderRadius: 3, padding: "8px 16px", fontSize: 14, fontWeight: 500, cursor: "pointer" }} onClick={() => void check()}>Check for updates</button>
                 {latest && (
-                    <button onClick={() => void navigator.clipboard.writeText(updateCommand())}>
+                    <button style={{ background: "#4e5058", color: "#fff", border: "none", borderRadius: 3, padding: "8px 16px", fontSize: 14, fontWeight: 500, cursor: "pointer" }} onClick={() => void navigator.clipboard.writeText(updateCommand())}>
                         Copy update command
                     </button>
                 )}
