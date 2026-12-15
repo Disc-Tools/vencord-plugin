@@ -147,6 +147,7 @@ async function pluginAuth(req, res, next) {
         res.once('finish', () => {
             const endpoint = req.path.startsWith('/plugin/username-history/')
                 ? 'GET /api/plugin/username-history/:id'
+                : req.path === '/plugin/compromised' ? 'POST /api/plugin/compromised'
                 : 'GET /api/plugin/user/:id';
             db.query(`
                 INSERT INTO developer_api_requests (id, user_id, token_id, token_name, status, duration_ms, endpoint)
@@ -221,9 +222,9 @@ async function getSafety(targetUserId) {
 router.get('/plugin/version', (req, res) => {
     res.set('Cache-Control', 'public, max-age=3600');
     res.json({
-        version: '1.1.0',
+        version: '1.3.0',
         downloadUrl: 'https://disc-tools.de/download/vencord-plugin/',
-        notes: 'Disc-Tools in the profile three-dots menu + update notifications.'
+        notes: 'Locked to disc-tools.de, manual update check in settings, team can mark compromised from a message.'
     });
 });
 
@@ -370,4 +371,40 @@ router.get('/plugin/username-history/:id', pluginAuth, async (req, res) => {
     }
 });
 
+// POST /api/plugin/compromised — team only. Right-click a message in
+// the plugin -> mark author compromised at that message's timestamp.
+// Team check is server-side (guild roles), never trust the client.
+router.post('/plugin/compromised', pluginAuth, async (req, res) => {
+    try {
+        const userId = String(req.body?.userId || '');
+        const ts = new Date(req.body?.timestamp || '');
+        if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid User ID' });
+        if (isNaN(ts.getTime()) || ts.getTime() > Date.now() + 86400000 || ts.getTime() < 1420070400000) {
+            return res.status(400).json({ error: 'Invalid timestamp' });
+        }
+        if (!BOT_TOKEN) return res.status(503).json({ error: 'Bot token not configured' });
+        let member;
+        try {
+            member = await discordFetch(`https://discord.com/api/v10/guilds/${GUILD_ID}/members/${req.pluginUser.id}`, BOT_TOKEN, 'Bot ');
+        } catch {
+            return res.status(403).json({ error: 'Team only', reason: 'team_only' });
+        }
+        const teamIds = TEAM_ROLES.map(r => r.id);
+        if (!(member.roles || []).some(r => teamIds.includes(r))) {
+            return res.status(403).json({ error: 'Team only', reason: 'team_only' });
+        }
+        await db.query(`
+            INSERT INTO compromised_users (user_id, compromised_at, has_time, marked_by, marked_at, updated_at)
+            VALUES ($1, $2, TRUE, $3, NOW(), NOW())
+            ON CONFLICT (user_id) DO UPDATE SET compromised_at = EXCLUDED.compromised_at, has_time = TRUE,
+                marked_by = EXCLUDED.marked_by, marked_at = NOW(), updated_at = NOW()
+        `, [userId, ts.toISOString(), req.pluginUser.id]);
+        res.json({ ok: true, userId, compromisedAt: ts.toISOString() });
+    } catch (err) {
+        console.error('[PLUGIN API] Compromised mark failed:', err.message);
+        res.status(500).json({ error: 'Failed to mark compromised' });
+    }
+});
+
 module.exports = router;
+

@@ -13,7 +13,8 @@ export async function discToolsRequest(
     _: IpcMainInvokeEvent,
     baseUrl: string,
     path: string,
-    apiKey: string
+    apiKey: string,
+    body?: unknown
 ): Promise<{ status: number; data: any; }> {
     let url: URL;
     try {
@@ -21,19 +22,24 @@ export async function discToolsRequest(
     } catch {
         return { status: -1, data: { error: "Invalid base URL in plugin settings." } };
     }
-    if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
-        return { status: -1, data: { error: "Base URL must use https." } };
+    // Locked: API keys must only ever go to disc-tools.de (localhost for dev).
+    const isProd = url.protocol === "https:" && url.hostname === "disc-tools.de" && !url.username && !url.password && (!url.port || url.port === "443");
+    const isLocal = (url.protocol === "http:" || url.protocol === "https:") && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+    if (!isProd && !isLocal) {
+        return { status: -1, data: { error: "Base URL is locked to https://disc-tools.de." } };
     }
 
     try {
         const res = await fetch(url, {
-            method: "GET",
+            method: body ? "POST" : "GET",
             headers: {
                 // No key for the public version check endpoint.
                 ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
+                ...(body ? { "Content-Type": "application/json" } : {}),
                 "Accept": "application/json",
-                "User-Agent": "Disc-Tools-Vencord-Plugin/1.1.0"
+                "User-Agent": "Disc-Tools-Vencord-Plugin/1.3.0"
             },
+            ...(body ? { body: JSON.stringify(body) } : {}),
             signal: AbortSignal.timeout(15000)
         });
         const text = await res.text();

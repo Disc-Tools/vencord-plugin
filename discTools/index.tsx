@@ -24,18 +24,13 @@ const Native = VencordNative.pluginHelpers.DiscTools as PluginNative<typeof impo
 // Bump on every release; the server reports the latest version at
 // GET /api/plugin/version and the plugin notifies once per new version
 // (it never downloads or runs remote code — updating is a rebuild).
-const PLUGIN_VERSION = "1.2.0";
+const PLUGIN_VERSION = "1.3.0";
 
 const settings = definePluginSettings({
     apiKey: {
         type: OptionType.STRING,
         description: "Disc-Tools API key (starts with dt_). Create one at developers.disc-tools.de — Premium required.",
         default: ""
-    },
-    baseUrl: {
-        type: OptionType.STRING,
-        description: "Disc-Tools base URL. Only change this if you know what you're doing.",
-        default: "https://disc-tools.de"
     },
     checkForUpdates: {
         type: OptionType.BOOLEAN,
@@ -231,7 +226,7 @@ async function load(view: View, userId: string): Promise<LoadState> {
         };
     }
 
-    const baseUrl = settings.store.baseUrl.trim() || "https://disc-tools.de";
+    const baseUrl = "https://disc-tools.de";
     const path = view === "history"
         ? `api/plugin/username-history/${userId}`
         : `api/plugin/user/${userId}`;
@@ -496,6 +491,50 @@ const UserContextMenuPatch: NavContextMenuPatchCallback = (children, { user }: U
     );
 };
 
+// Right-click a message -> Disc-Tools -> Mark author compromised.
+// Team only: the server checks the API key owner's guild roles and
+// rejects everyone else. Timestamp = the message's own time.
+async function markCompromised(authorId: string, username: string, timestamp: string) {
+    const apiKey = settings.store.apiKey.trim();
+    if (!apiKey || IS_WEB) {
+        showNotification({ title: "Disc-Tools", body: "Set your API key in the plugin settings first." });
+        return;
+    }
+    const { status, data } = await Native.discToolsRequest(
+        "https://disc-tools.de", "api/plugin/compromised", apiKey,
+        { userId: authorId, timestamp }
+    );
+    showNotification({
+        title: "Disc-Tools",
+        body: status === 200
+            ? `@${username} marked compromised (${new Date(timestamp).toLocaleString()}).`
+            : status === 403
+                ? "Team only — your account can't mark accounts."
+                : `Couldn't mark: ${data?.error || status}`
+    });
+}
+
+interface MessageContextProps {
+    message?: { author?: { id?: string; username?: string; }; timestamp?: string | Date; };
+}
+
+const MessageContextMenuPatch: NavContextMenuPatchCallback = (children, { message }: MessageContextProps) => {
+    const author = message?.author;
+    if (!author?.id || !message?.timestamp) return;
+    const ts = new Date(message.timestamp).toISOString();
+    children.push(
+        <Menu.MenuGroup>
+            <Menu.MenuItem id="vc-disc-tools-message" label="Disc-Tools">
+                <Menu.MenuItem
+                    id="vc-disc-tools-mark-compromised"
+                    label="Mark author compromised"
+                    action={() => void markCompromised(author.id!, author.username || author.id!, ts)}
+                />
+            </Menu.MenuItem>
+        </Menu.MenuGroup>
+    );
+};
+
 interface GuildContextProps {
     guild?: { id?: string; name?: string; };
 }
@@ -545,7 +584,7 @@ async function checkForUpdate() {
         state.lastCheck = Date.now();
         await DataStore.set("DiscTools-update-check", state);
 
-        const baseUrl = settings.store.baseUrl.trim() || "https://disc-tools.de";
+        const baseUrl = "https://disc-tools.de";
         const { status, data } = await Native.discToolsRequest(baseUrl, "api/plugin/version", "");
         const latest = typeof data?.version === "string" ? data.version : "";
         if (status !== 200 || !/^\d+\.\d+\.\d+$/.test(latest)) return;
@@ -566,12 +605,47 @@ async function checkForUpdate() {
     }
 }
 
+function updateCommand(): string {
+    const zip = "https://disc-tools.de/static/downloads/disc-tools-vencord-plugin.zip";
+    return navigator.platform.toLowerCase().includes("win")
+        ? `Invoke-WebRequest ${zip} -OutFile $env:TEMP\\disc-tools-plugin.zip; Expand-Archive -Force $env:TEMP\\disc-tools-plugin.zip $env:TEMP\\disc-tools-plugin`
+        : `curl -L ${zip} -o /tmp/disc-tools-plugin.zip && unzip -o /tmp/disc-tools-plugin.zip -d /tmp/disc-tools-plugin`;
+}
+
+function UpdateChecker() {
+    const [status, setStatus] = useState(`Installed: v${PLUGIN_VERSION}`);
+    const [latest, setLatest] = useState("");
+    async function check() {
+        setStatus("Checking…");
+        const { status: code, data } = await Native.discToolsRequest("https://disc-tools.de", "api/plugin/version", "");
+        const v = typeof data?.version === "string" ? data.version : "";
+        if (code !== 200 || !v) { setStatus("Couldn't check for updates."); return; }
+        if (isNewerVersion(v, PLUGIN_VERSION)) { setLatest(v); setStatus(`v${v} available (installed v${PLUGIN_VERSION})`); }
+        else { setLatest(""); setStatus(`Up to date (v${PLUGIN_VERSION})`); }
+    }
+    return (
+        <div style={{ marginTop: 12 }}>
+            <Paragraph>{status}</Paragraph>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <button onClick={() => void check()}>Check for updates</button>
+                {latest && (
+                    <button onClick={() => void navigator.clipboard.writeText(updateCommand())}>
+                        Copy update command
+                    </button>
+                )}
+            </div>
+            {latest && <Paragraph style={{ marginTop: 8 }}>Paste it in a terminal, copy the files into your userplugins folder, rebuild Vencord.</Paragraph>}
+        </div>
+    );
+}
+
 export default definePlugin({
     name: "DiscTools",
     authors: [{ name: "Kebab", id: 1366501281337839777n }],
     description: "Disc-Tools inside Discord: right-click a user, or use the ⋯ menu on their profile, for username history, account checker score, user lookup and safety warnings. Needs a Disc-Tools API key (developers.disc-tools.de).",
     tags: ["Utility", "Friends"],
     settings,
+    settingsAboutComponent: UpdateChecker,
     start() {
         void checkForUpdate();
     },
@@ -579,6 +653,7 @@ export default definePlugin({
         "user-context": UserContextMenuPatch,
         "user-profile-overflow-menu": UserContextMenuPatch,
         "user-profile-actions": UserContextMenuPatch,
-        "guild-context": GuildContextMenuPatch
+        "guild-context": GuildContextMenuPatch,
+        "message": MessageContextMenuPatch
     }
 });

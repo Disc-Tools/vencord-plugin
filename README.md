@@ -6,6 +6,9 @@ Right-click any user in Discord, or open their profile and click the **⋯** men
 - **Account Checker** — 0–100 score + factors, same scoring as the website
 - **User Lookup** — account details, avatar/banner links
 - Safety flags and compromised-account warnings show at the top of every view
+- Right-click a server → **Disc-Tools** → **Server Lookup**
+- Disc-Tools team only: right-click a message → **Disc-Tools** →
+  **Mark author compromised** (uses the message's timestamp)
 
 The plugin runs on your PC inside your Discord client. It only talks to
 disc-tools.de, using your own Disc-Tools API key. Nobody else can see
@@ -78,8 +81,8 @@ Names and IDs are blurred in these screenshots for privacy.
 
 4. In Discord: **Settings → Vencord → Plugins**, search **DiscTools**,
    enable it, open its settings (gear icon) and paste your API key
-   (`dt_…`) into **API Key**. Leave **Base URL** as
-   `https://disc-tools.de` unless told otherwise.
+   (`dt_…`) into **API Key**. The server address is locked to
+   `https://disc-tools.de` — your key can't be sent anywhere else.
 
 5. Right-click any user, or open their profile and click the **⋯** menu → **Disc-Tools** → pick a tool.
 
@@ -87,7 +90,10 @@ Names and IDs are blurred in these screenshots for privacy.
 
 The plugin checks for updates at most once a day and shows one
 notification when a new version is available (toggle: **Check for
-updates** in the plugin settings). It can't update itself — Vencord
+updates** in the plugin settings). There's also a manual
+**Check for updates** button in the plugin settings — when a newer
+version exists it offers a **Copy update command** button with a
+ready-to-paste download command for your OS. It can't update itself — Vencord
 userplugins are compiled in and can't be hot-swapped — so updating is
 one rebuild:
 
