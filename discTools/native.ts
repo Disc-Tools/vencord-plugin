@@ -29,28 +29,49 @@ export async function discToolsRequest(
         return { status: -1, data: { error: "Base URL is locked to https://disc-tools.de." } };
     }
 
-    try {
-        const res = await fetch(url, {
-            method: body ? "POST" : "GET",
-            headers: {
-                // No key for the public version check endpoint.
-                ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
-                ...(body ? { "Content-Type": "application/json" } : {}),
-                "Accept": "application/json",
-                "User-Agent": "Disc-Tools-Vencord-Plugin/1.3.0"
-            },
-            ...(body ? { body: JSON.stringify(body) } : {}),
-            signal: AbortSignal.timeout(15000)
-        });
-        const text = await res.text();
-        let data: any;
+    // GETs are idempotent, so retry transient connection failures
+    // ("TypeError: fetch failed" when a connection drops before/at
+    // Cloudflare, even though the origin answered 200) and gateway
+    // errors. POSTs (mark compromised) are never retried.
+    const attempts = body ? 1 : 3;
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
         try {
-            data = JSON.parse(text);
-        } catch {
-            data = { error: text.slice(0, 200) || "Unexpected server response." };
+            const res = await fetch(url, {
+                method: body ? "POST" : "GET",
+                headers: {
+                    // No key for the public version check endpoint.
+                    ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
+                    ...(body ? { "Content-Type": "application/json" } : {}),
+                    "Accept": "application/json",
+                    "User-Agent": "Disc-Tools-Vencord-Plugin/1.3.1"
+                },
+                ...(body ? { body: JSON.stringify(body) } : {}),
+                signal: AbortSignal.timeout(20000)
+            });
+            const text = await res.text();
+            let data: any;
+            try {
+                data = JSON.parse(text);
+            } catch {
+                data = { error: text.slice(0, 200) || "Unexpected server response." };
+            }
+            if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < attempts) {
+                await new Promise(r => setTimeout(r, attempt * 750));
+                continue;
+            }
+            return { status: res.status, data };
+        } catch (e) {
+            lastError = e;
+            if (attempt < attempts) {
+                await new Promise(r => setTimeout(r, attempt * 750));
+            }
         }
-        return { status: res.status, data };
-    } catch (e) {
-        return { status: -1, data: { error: String(e) } };
     }
+    const cause = (lastError as any)?.cause;
+    const detail = cause?.code || cause?.message || "";
+    return {
+        status: -1,
+        data: { error: `${String(lastError)}${detail ? ` (${detail})` : ""} — tried ${attempts} time${attempts === 1 ? "" : "s"}. Check your connection and try again.` }
+    };
 }

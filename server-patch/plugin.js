@@ -222,9 +222,9 @@ async function getSafety(targetUserId) {
 router.get('/plugin/version', (req, res) => {
     res.set('Cache-Control', 'public, max-age=3600');
     res.json({
-        version: '1.3.0',
+        version: '1.3.1',
         downloadUrl: 'https://disc-tools.de/download/vencord-plugin/',
-        notes: 'Locked to disc-tools.de, manual update check in settings, team can mark compromised from a message.'
+        notes: 'Fixes intermittent fetch failed errors with automatic retries.'
     });
 });
 

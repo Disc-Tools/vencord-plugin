@@ -24,7 +24,7 @@ const Native = VencordNative.pluginHelpers.DiscTools as PluginNative<typeof impo
 // Bump on every release; the server reports the latest version at
 // GET /api/plugin/version and the plugin notifies once per new version
 // (it never downloads or runs remote code — updating is a rebuild).
-const PLUGIN_VERSION = "1.3.0";
+const PLUGIN_VERSION = "1.3.1";
 
 const settings = definePluginSettings({
     apiKey: {
@@ -388,7 +388,10 @@ function HistoryBody({ state, target }: { state: Extract<LoadState, { kind: "his
             ) : state.history.length === 0 ? (
                 <Paragraph>No username changes recorded for this user.</Paragraph>
             ) : (
-                state.history.map((entry, i) => (
+                state.history.filter((entry, i, all) =>
+                    all.findIndex(e => e.old_username === entry.old_username && e.new_username === entry.new_username
+                        && String(e.changed_at).slice(0, 10) === String(entry.changed_at).slice(0, 10)) === i
+                ).map((entry, i) => (
                     <div key={i} style={styles.row}>
                         <Paragraph>
                             {entry.old_username} → <strong>{entry.new_username}</strong>
