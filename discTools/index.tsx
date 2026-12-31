@@ -13,6 +13,7 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
@@ -618,23 +619,37 @@ function updateCommand(): string {
 function UpdateChecker() {
     const [status, setStatus] = useState(`Installed: v${PLUGIN_VERSION}`);
     const [latest, setLatest] = useState("");
+    const [checking, setChecking] = useState(false);
+    const [copied, setCopied] = useState(false);
     async function check() {
+        setChecking(true);
+        setCopied(false);
         setStatus("Checking…");
-        const { status: code, data } = await Native.discToolsRequest("https://disc-tools.de", "api/plugin/version", "");
-        const v = typeof data?.version === "string" ? data.version : "";
-        if (code !== 200 || !v) { setStatus("Couldn't check for updates."); return; }
-        if (isNewerVersion(v, PLUGIN_VERSION)) { setLatest(v); setStatus(`v${v} available (installed v${PLUGIN_VERSION})`); }
-        else { setLatest(""); setStatus(`Up to date (v${PLUGIN_VERSION})`); }
+        try {
+            const { status: code, data } = await Native.discToolsRequest("https://disc-tools.de", "api/plugin/version", "");
+            const v = typeof data?.version === "string" ? data.version : "";
+            if (code !== 200 || !v) { setStatus("Couldn't check for updates."); return; }
+            if (isNewerVersion(v, PLUGIN_VERSION)) { setLatest(v); setStatus(`v${v} available (installed v${PLUGIN_VERSION})`); }
+            else { setLatest(""); setStatus(`Up to date (v${PLUGIN_VERSION})`); }
+        } finally {
+            setChecking(false);
+        }
+    }
+    async function copyUpdateCommand() {
+        await navigator.clipboard.writeText(updateCommand());
+        setCopied(true);
     }
     return (
         <div style={{ marginTop: 12 }}>
             <Paragraph>{status}</Paragraph>
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button style={{ background: "#5865F2", color: "#fff", border: "none", borderRadius: 3, padding: "8px 16px", fontSize: 14, fontWeight: 500, cursor: "pointer" }} onClick={() => void check()}>Check for updates</button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                <Button size="small" disabled={checking} onClick={() => void check()}>
+                    {checking ? "Checking…" : "Check for updates"}
+                </Button>
                 {latest && (
-                    <button style={{ background: "#4e5058", color: "#fff", border: "none", borderRadius: 3, padding: "8px 16px", fontSize: 14, fontWeight: 500, cursor: "pointer" }} onClick={() => void navigator.clipboard.writeText(updateCommand())}>
-                        Copy update command
-                    </button>
+                    <Button variant="secondary" size="small" onClick={() => void copyUpdateCommand()}>
+                        {copied ? "Copied" : "Copy update command"}
+                    </Button>
                 )}
             </div>
             {latest && <Paragraph style={{ marginTop: 8 }}>Paste it in a terminal, copy the files into your userplugins folder, rebuild Vencord.</Paragraph>}
